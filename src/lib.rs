@@ -2,7 +2,7 @@
 
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
-use std::collections::VecDeque;
+use std::str::Chars;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Token {
@@ -20,28 +20,33 @@ enum Token {
     Eof,
 }
 
-struct Lexer {
-    input: Vec<char>,
-    position: usize,
+enum JsonValue {
+    Null,
+    Bool(bool),
+    Number(String),
+    String(String),
+    Array(Vec<JsonValue>),
+    Object(Vec<(String, JsonValue)>),
+}
+
+struct Lexer<'a> {
+    chars: Chars<'a>,
     current_char: Option<char>,
 }
 
-impl Lexer {
-    fn new(input: &str) -> Self {
-        let chars: Vec<char> = input.chars().collect();
-        let current_char = chars.first().copied();
-
+impl<'a> Lexer<'a> {
+    fn new(input: &'a str) -> Self {
+        let mut chars = input.chars();
+        let current_char = chars.next();
         Lexer {
-            input: chars,
-            position: 0,
+            chars,
             current_char,
         }
     }
 
     #[inline]
     fn advance(&mut self) {
-        self.position += 1;
-        self.current_char = self.input.get(self.position).copied();
+        self.current_char = self.chars.next();
     }
 
     fn skip_whitespace(&mut self) {
@@ -93,6 +98,44 @@ impl Lexer {
                             }
                             if hex.len() == 4 {
                                 if let Ok(code) = u32::from_str_radix(&hex, 16) {
+                                    if (0xd800..=0xdbff).contains(&code) {
+                                        let saved_chars = self.chars.clone();
+                                        let saved_current = self.current_char;
+                                        if self.current_char == Some('\\') {
+                                            self.advance();
+                                            if self.current_char == Some('u') {
+                                                self.advance();
+                                                let mut low_hex = String::with_capacity(4);
+                                                for _ in 0..4 {
+                                                    if let Some(h) = self.current_char {
+                                                        if h.is_ascii_hexdigit() {
+                                                            low_hex.push(h);
+                                                            self.advance();
+                                                        }
+                                                    }
+                                                }
+                                                if low_hex.len() == 4 {
+                                                    if let Ok(low) =
+                                                        u32::from_str_radix(&low_hex, 16)
+                                                    {
+                                                        if (0xdc00..=0xdfff).contains(&low) {
+                                                            let scalar = 0x10000
+                                                                + ((code - 0xd800) << 10)
+                                                                + (low - 0xdc00);
+                                                            if let Some(unicode_char) =
+                                                                char::from_u32(scalar)
+                                                            {
+                                                                result.push(unicode_char);
+                                                                continue;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        self.chars = saved_chars;
+                                        self.current_char = saved_current;
+                                    }
                                     if let Some(unicode_char) = char::from_u32(code) {
                                         result.push(unicode_char);
                                     } else {
@@ -277,31 +320,20 @@ impl Lexer {
     }
 }
 
-struct Parser {
-    tokens: VecDeque<Token>,
+struct Parser<'a> {
+    lexer: Lexer<'a>,
     current_token: Token,
     depth: usize,
     max_depth: usize,
 }
 
-impl Parser {
-    fn new(input: &str) -> Self {
+impl<'a> Parser<'a> {
+    fn new(input: &'a str) -> Self {
         let mut lexer = Lexer::new(input);
-        let mut tokens = VecDeque::new();
-
-        loop {
-            let token = lexer.next_token();
-            if token == Token::Eof {
-                tokens.push_back(token);
-                break;
-            }
-            tokens.push_back(token);
-        }
-
-        let current_token = tokens.pop_front().unwrap_or(Token::Eof);
+        let current_token = lexer.next_token();
 
         Parser {
-            tokens,
+            lexer,
             current_token,
             depth: 0,
             max_depth: 1000,
@@ -310,19 +342,19 @@ impl Parser {
 
     #[inline]
     fn advance(&mut self) {
-        self.current_token = self.tokens.pop_front().unwrap_or(Token::Eof);
+        self.current_token = self.lexer.next_token();
     }
 
-    fn parse(&mut self) -> std::result::Result<serde_json::Value, String> {
+    fn parse(&mut self) -> std::result::Result<JsonValue, String> {
         self.parse_value()
     }
 
-    fn parse_value(&mut self) -> std::result::Result<serde_json::Value, String> {
+    fn parse_value(&mut self) -> std::result::Result<JsonValue, String> {
         match &self.current_token {
             Token::LeftBrace => self.parse_object(),
             Token::LeftBracket => self.parse_array(),
             Token::String(s) => {
-                let val = serde_json::Value::String(s.clone());
+                let val = JsonValue::String(s.clone());
                 self.advance();
                 Ok(val)
             }
@@ -330,40 +362,40 @@ impl Parser {
                 let val = n
                     .parse::<f64>()
                     .ok()
-                    .and_then(serde_json::Number::from_f64)
-                    .map(serde_json::Value::Number)
-                    .unwrap_or(serde_json::Value::Null);
+                    .filter(|number| number.is_finite())
+                    .map(|_| JsonValue::Number(n.clone()))
+                    .unwrap_or(JsonValue::Null);
                 self.advance();
                 Ok(val)
             }
             Token::True => {
                 self.advance();
-                Ok(serde_json::Value::Bool(true))
+                Ok(JsonValue::Bool(true))
             }
             Token::False => {
                 self.advance();
-                Ok(serde_json::Value::Bool(false))
+                Ok(JsonValue::Bool(false))
             }
             Token::Null => {
                 self.advance();
-                Ok(serde_json::Value::Null)
+                Ok(JsonValue::Null)
             }
-            Token::Eof => Ok(serde_json::Value::Null),
+            Token::Eof => Ok(JsonValue::Null),
             _ => {
                 // Unexpected token, try to recover
                 self.advance();
-                Ok(serde_json::Value::Null)
+                Ok(JsonValue::Null)
             }
         }
     }
 
-    fn parse_object(&mut self) -> std::result::Result<serde_json::Value, String> {
+    fn parse_object(&mut self) -> std::result::Result<JsonValue, String> {
         self.depth += 1;
         if self.depth > self.max_depth {
             return Err("Maximum nesting depth exceeded".to_string());
         }
 
-        let mut object = serde_json::Map::new();
+        let mut object = Vec::new();
         self.advance(); // consume '{'
 
         // Skip any leading commas
@@ -378,6 +410,23 @@ impl Parser {
                     let k = s.clone();
                     self.advance();
                     k
+                }
+                Token::Number(number) => {
+                    let key = number.clone();
+                    self.advance();
+                    key
+                }
+                Token::True => {
+                    self.advance();
+                    "true".to_string()
+                }
+                Token::False => {
+                    self.advance();
+                    "false".to_string()
+                }
+                Token::Null => {
+                    self.advance();
+                    "null".to_string()
                 }
                 Token::RightBrace => break,
                 Token::Comma => {
@@ -401,7 +450,7 @@ impl Parser {
 
             // Parse value
             let value = self.parse_value()?;
-            object.insert(key, value);
+            object.push((key, value));
 
             // Handle comma
             if self.current_token == Token::Comma {
@@ -421,10 +470,10 @@ impl Parser {
         }
 
         self.depth -= 1;
-        Ok(serde_json::Value::Object(object))
+        Ok(JsonValue::Object(object))
     }
 
-    fn parse_array(&mut self) -> std::result::Result<serde_json::Value, String> {
+    fn parse_array(&mut self) -> std::result::Result<JsonValue, String> {
         self.depth += 1;
         if self.depth > self.max_depth {
             return Err("Maximum nesting depth exceeded".to_string());
@@ -466,14 +515,22 @@ impl Parser {
         }
 
         self.depth -= 1;
-        Ok(serde_json::Value::Array(array))
+        Ok(JsonValue::Array(array))
     }
 }
 
 #[inline]
-fn escape_string_for_json(s: &str, ensure_ascii: bool) -> String {
-    let mut result = String::with_capacity(s.len() + s.len() / 10);
+fn push_hex_escape(result: &mut String, unit: u16) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    result.push_str("\\u");
+    result.push(HEX[((unit >> 12) & 0xf) as usize] as char);
+    result.push(HEX[((unit >> 8) & 0xf) as usize] as char);
+    result.push(HEX[((unit >> 4) & 0xf) as usize] as char);
+    result.push(HEX[(unit & 0xf) as usize] as char);
+}
 
+#[inline]
+fn escape_string_into(result: &mut String, s: &str, ensure_ascii: bool) {
     for ch in s.chars() {
         match ch {
             '"' => result.push_str("\\\""),
@@ -484,104 +541,102 @@ fn escape_string_for_json(s: &str, ensure_ascii: bool) -> String {
             '\u{0008}' => result.push_str("\\b"),
             '\u{000C}' => result.push_str("\\f"),
             c if ensure_ascii && !c.is_ascii() => {
-                // Escape non-ASCII characters
                 for unit in c.encode_utf16(&mut [0; 2]) {
-                    result.push_str(&format!("\\u{:04x}", unit));
+                    push_hex_escape(result, *unit);
                 }
             }
             c if c.is_control() => {
-                // Escape other control characters
-                result.push_str(&format!("\\u{:04x}", c as u32));
+                push_hex_escape(result, c as u16);
             }
             c => result.push(c),
         }
     }
-
-    result
 }
 
-fn format_json_value(
-    value: &serde_json::Value,
+#[inline]
+fn push_indent(result: &mut String, width: usize) {
+    for _ in 0..width {
+        result.push(' ');
+    }
+}
+
+fn format_json_value_into(
+    result: &mut String,
+    value: &JsonValue,
     ensure_ascii: bool,
     indent: usize,
     current_indent: usize,
-) -> String {
+) {
     match value {
-        serde_json::Value::Null => "null".to_string(),
-        serde_json::Value::Bool(b) => b.to_string(),
-        serde_json::Value::Number(n) => n.to_string(),
-        serde_json::Value::String(s) => {
-            format!("\"{}\"", escape_string_for_json(s, ensure_ascii))
+        JsonValue::Null => result.push_str("null"),
+        JsonValue::Bool(true) => result.push_str("true"),
+        JsonValue::Bool(false) => result.push_str("false"),
+        JsonValue::Number(number) => result.push_str(number),
+        JsonValue::String(s) => {
+            result.push('"');
+            escape_string_into(result, s, ensure_ascii);
+            result.push('"');
         }
-        serde_json::Value::Array(arr) => {
+        JsonValue::Array(arr) => {
             if arr.is_empty() {
-                "[]".to_string()
+                result.push_str("[]");
             } else if indent > 0 {
-                let mut result = String::with_capacity(arr.len() * 20);
                 result.push_str("[\n");
                 let inner_indent = current_indent + indent;
                 for (i, item) in arr.iter().enumerate() {
-                    result.push_str(&" ".repeat(inner_indent));
-                    result.push_str(&format_json_value(item, ensure_ascii, indent, inner_indent));
+                    push_indent(result, inner_indent);
+                    format_json_value_into(result, item, ensure_ascii, indent, inner_indent);
                     if i < arr.len() - 1 {
                         result.push(',');
                     }
                     result.push('\n');
                 }
-                result.push_str(&" ".repeat(current_indent));
+                push_indent(result, current_indent);
                 result.push(']');
-                result
             } else {
-                let items: Vec<String> = arr
-                    .iter()
-                    .map(|v| format_json_value(v, ensure_ascii, 0, 0))
-                    .collect();
-                format!("[{}]", items.join(","))
+                result.push('[');
+                for (index, item) in arr.iter().enumerate() {
+                    if index > 0 {
+                        result.push(',');
+                    }
+                    format_json_value_into(result, item, ensure_ascii, 0, 0);
+                }
+                result.push(']');
             }
         }
-        serde_json::Value::Object(obj) => {
+        JsonValue::Object(obj) => {
             if obj.is_empty() {
-                "{}".to_string()
+                result.push_str("{}");
             } else if indent > 0 {
-                let mut result = String::with_capacity(obj.len() * 40);
                 result.push_str("{\n");
                 let inner_indent = current_indent + indent;
 
-                let items: Vec<_> = obj.iter().collect();
-
-                for (i, (key, value)) in items.iter().enumerate() {
-                    result.push_str(&" ".repeat(inner_indent));
-                    result.push_str(&format!(
-                        "\"{}\"",
-                        escape_string_for_json(key, ensure_ascii)
-                    ));
+                for (index, (key, value)) in obj.iter().enumerate() {
+                    push_indent(result, inner_indent);
+                    result.push('"');
+                    escape_string_into(result, key, ensure_ascii);
+                    result.push('"');
                     result.push_str(": ");
-                    result.push_str(&format_json_value(
-                        value,
-                        ensure_ascii,
-                        indent,
-                        inner_indent,
-                    ));
-                    if i < items.len() - 1 {
+                    format_json_value_into(result, value, ensure_ascii, indent, inner_indent);
+                    if index < obj.len() - 1 {
                         result.push(',');
                     }
                     result.push('\n');
                 }
-                result.push_str(&" ".repeat(current_indent));
+                push_indent(result, current_indent);
                 result.push('}');
-                result
             } else {
-                let pairs: Vec<String> = obj
-                    .iter()
-                    .map(|(k, v)| {
-                        format!(
-                            "\"{}\":{}",
-                            escape_string_for_json(k, ensure_ascii),
-                            format_json_value(v, ensure_ascii, 0, 0)
-                        )
-                    })
-                    .collect();
-                format!("{{{}}}", pairs.join(","))
+                result.push('{');
+                for (index, (key, value)) in obj.iter().enumerate() {
+                    if index > 0 {
+                        result.push(',');
+                    }
+                    result.push('"');
+                    escape_string_into(result, key, ensure_ascii);
+                    result.push_str("\":");
+                    format_json_value_into(result, value, ensure_ascii, 0, 0);
+                }
+                result.push('}');
             }
         }
     }
@@ -594,8 +649,8 @@ pub fn repair_json_rust(json_string: String, ensure_ascii: bool, indent: u32) ->
 
     match parser.parse() {
         Ok(value) => {
-            // Format the repaired JSON
-            let formatted = format_json_value(&value, ensure_ascii, indent as usize, 0);
+            let mut formatted = String::with_capacity(json_string.len() + 16);
+            format_json_value_into(&mut formatted, &value, ensure_ascii, indent as usize, 0);
             Ok(formatted)
         }
         Err(_) => {
