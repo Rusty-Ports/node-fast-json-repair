@@ -62,6 +62,22 @@ describe('Basic JSON Repair', () => {
 // ============================================================================
 
 describe('Edge Cases', () => {
+  it('should preserve valid JSON on the no-format fast path', () => {
+    const validInputs = [
+      'null',
+      'true',
+      '-1.25e+3',
+      "\"it's valid\"",
+      '[]',
+      '{}',
+      '{ "message": "quote: \\\"ok\\\"", "items": [1, true, null] }',
+    ];
+
+    for (const input of validInputs) {
+      expect(repairJSON(input, { ensureAscii: false })).toBe(input);
+    }
+  });
+
   it('should escape non-ASCII with ensureAscii=true', () => {
     const result = repairJSON('{"msg": "你好"}', { ensureAscii: true });
     expect(result).toContain('\\u');
@@ -167,6 +183,24 @@ describe('Edge Cases', () => {
       const result = repairJSON(inputStr, { returnObjects: true });
       expect(result.text).toBe(expected);
     }
+  });
+
+  it('should preserve surrogate pairs and large integer lexemes', () => {
+    const surrogate = repairJSON('{"emoji":"\\ud83d\\ude00"}');
+    expect(JSON.parse(surrogate)).toEqual({ emoji: '😀' });
+
+    const largeInteger = repairJSON('{"value":9007199254740993}');
+    expect(largeInteger).toBe('{"value":9007199254740993}');
+  });
+
+  it('should preserve keyword and numeric object keys', () => {
+    const repaired = repairJSON('{true:1, false:2, null:3, 123:4}');
+    expect(JSON.parse(repaired)).toEqual({
+      true: 1,
+      false: 2,
+      null: 3,
+      123: 4,
+    });
   });
 
   it('should handle mixed quotes complex scenarios', () => {
@@ -297,4 +331,3 @@ describe('Edge Cases', () => {
     expect(keyPatternCompact).toEqual(['zebra', 'apple', 'middle']);
   });
 });
-

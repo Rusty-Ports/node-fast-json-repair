@@ -165,7 +165,7 @@ Repairs malformed JSON and returns a valid JSON string by default.
   - `returnObjects` (`boolean`, default `false`): Return a parsed JavaScript value
   - `skipJsonLoads` (`boolean`, default `false`): Skip the initial `JSON.parse` fast-path attempt
   - `ensureAscii` (`boolean`, default `true`): Escape non-ASCII output
-  - `indent` (`number | null`, default `null`): Spaces per indentation level, or compact output when `null`
+  - `indent` (`number | null`, default `null`): Spaces per indentation level; `null` preserves already-valid input and emits compact repaired output
 
 **Returns:**
 
@@ -209,7 +209,7 @@ console.log(user);
 
 ## Performance
 
-The native implementation has a workload-dependent performance profile. It performs best on larger malformed inputs and long strings; small documents can be faster in pure JavaScript because a native call has fixed overhead.
+The package combines a zero-allocation JavaScript validity check with a streaming Rust repair path. Valid JSON avoids the native boundary, while malformed JSON is repaired without building an eager token queue or a generic `serde_json` tree.
 
 ### Fast Path Optimization
 
@@ -217,9 +217,11 @@ The wrapper chooses between two paths:
 
 **JavaScript fast path:**
 
-- Input is already valid JSON
+- A strict, non-allocating validator confirms that the input is already valid JSON
 - `skipJsonLoads` is `false`
 - `ensureAscii` is `false`
+- Compact string output returns the original valid input without parsing or serializing it
+- Object or indented output calls `JSON.parse` only after validation succeeds
 
 **Rust repair path:**
 
@@ -227,7 +229,7 @@ The wrapper chooses between two paths:
 - `skipJsonLoads` is `true`
 - ASCII-only output is requested
 
-When `returnObjects` is enabled on the Rust path, the repaired string is parsed once more in JavaScript before being returned.
+The Rust path streams UTF-8 characters into parser tokens on demand, preserves numeric lexemes, and writes formatted output into one shared buffer. When `returnObjects` is enabled, the repaired string is parsed once more in JavaScript before being returned.
 
 ### Benchmark Results
 
@@ -235,23 +237,22 @@ Version 0.1.0 was compared with `jsonrepair` 3.13.1 on Node.js 22.22.1 using an 
 
 | Workload | fast-json-repair | jsonrepair | Relative speed |
 |---|---:|---:|---:|
-| Simple malformed object | 0.004 ms | 0.001 ms | 0.32x |
-| Malformed array, 1000 numbers | 0.094 ms | 0.134 ms | 1.43x |
-| Malformed object, 500 keys | 0.154 ms | 0.167 ms | 1.09x |
-| Malformed array, 1000 objects | 1.358 ms | 1.633 ms | 1.20x |
-| Malformed 10K string | 0.042 ms | 0.090 ms | 2.13x |
-| Valid array, 1000 objects | 1.331 ms | 0.926 ms | 0.70x |
-| Valid array, 5000 numbers | 0.357 ms | 0.472 ms | 1.32x |
+| Simple malformed object | 0.001 ms | 0.001 ms | 2.13x |
+| Malformed array, 1000 numbers | 0.067 ms | 0.130 ms | 1.92x |
+| Malformed object, 500 keys | 0.062 ms | 0.163 ms | 2.65x |
+| Malformed array, 1000 objects | 0.546 ms | 1.578 ms | 2.89x |
+| Malformed 10K string | 0.040 ms | 0.079 ms | 1.97x |
+| Valid array, 1000 objects | 0.117 ms | 1.079 ms | 9.26x |
+| Valid array, 5000 numbers | 0.075 ms | 0.556 ms | 7.42x |
 
 ### Performance Characteristics
 
-- **Malformed geometric mean:** 0.76x (`jsonrepair` was 1.32x faster)
-- **Valid geometric mean:** 0.69x (`jsonrepair` was 1.45x faster)
-- **All cases:** 0.73x (`jsonrepair` was 1.37x faster)
-- **Best measured workload:** 2.13x faster on a malformed 10K string
-- **Large malformed structures:** 1.09-1.43x faster in the representative cases above
-- **20K malformed objects:** 19.636 ms to a string and 22.405 ms to a JavaScript object
-- **100K string payload:** 0.353 ms at depth 1 and 4.881 ms at depth 900
+- **Malformed geometric mean:** 2.45x faster
+- **Valid geometric mean:** 7.32x faster
+- **All cases:** 3.98x faster
+- **Every measured workload:** Faster than `jsonrepair` in the 18-case suite
+- **20K malformed objects:** 7.688 ms to a string and 9.479 ms to a JavaScript object
+- **100K string payload:** 0.391 ms at depth 1 and 0.436 ms at depth 900
 
 These results are a baseline, not a universal ranking. Native-call overhead, document shape, repair type, CPU, and Node.js version all affect the result.
 
@@ -262,6 +263,9 @@ npm run bench
 
 # Customize the run count, warmups, or random seed
 npm run bench -- --runs 20 --warmups 5 --seed 42
+
+# Fail when any workload does not tie or beat jsonrepair
+npm run bench -- --require-all-faster
 ```
 
 ## Deployment

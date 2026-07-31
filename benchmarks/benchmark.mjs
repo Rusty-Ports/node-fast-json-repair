@@ -4,6 +4,7 @@
  */
 
 import { cpus } from 'node:os';
+import { isDeepStrictEqual } from 'node:util';
 import { repairJSON } from '../wrapper.js';
 import { jsonrepair } from 'jsonrepair';
 
@@ -15,12 +16,17 @@ function parseArguments(argv) {
     warmups: 3,
     seed: 0,
     skipDiagnostics: false,
+    requireAllFaster: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     if (argument === '--skip-diagnostics') {
       options.skipDiagnostics = true;
+      continue;
+    }
+    if (argument === '--require-all-faster') {
+      options.requireAllFaster = true;
       continue;
     }
 
@@ -232,6 +238,31 @@ function geometricMean(values) {
   );
 }
 
+function findFirstDifference(left, right, path = '$') {
+  if (Object.is(left, right)) {
+    return null;
+  }
+  if (
+    left === null || right === null ||
+    typeof left !== 'object' || typeof right !== 'object'
+  ) {
+    return `${path}: ${JSON.stringify(left)} !== ${JSON.stringify(right)}`;
+  }
+
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (!isDeepStrictEqual(leftKeys, rightKeys)) {
+    return `${path}: keys ${JSON.stringify(leftKeys)} !== ${JSON.stringify(rightKeys)}`;
+  }
+  for (const key of leftKeys) {
+    const difference = findFirstDifference(left[key], right[key], `${path}.${key}`);
+    if (difference !== null) {
+      return difference;
+    }
+  }
+  return null;
+}
+
 function callsPerRun(sampleLength) {
   if (sampleLength < 1_000) {
     return 1_000;
@@ -276,6 +307,15 @@ function runComparison(samples, options) {
   const results = [];
 
   for (const [name, sample] of samples) {
+    const fastValue = JSON.parse(fastRepair(sample));
+    const referenceValue = JSON.parse(jsonrepair(sample));
+    if (!isDeepStrictEqual(fastValue, referenceValue)) {
+      throw new Error(
+        `Semantic mismatch in benchmark case ${name}: ` +
+          findFirstDifference(fastValue, referenceValue),
+      );
+    }
+
     const fastMs = medianRuntimeMs(fastRepair, sample, options);
     const referenceMs = medianRuntimeMs(jsonrepair, sample, options);
     results.push({
@@ -393,6 +433,16 @@ function main() {
   printResults(results);
   if (!options.skipDiagnostics) {
     printHotPathDiagnostics(options);
+  }
+
+  if (options.requireAllFaster) {
+    const regressions = results.filter(({ speedup }) => speedup < 1);
+    if (regressions.length > 0) {
+      const details = regressions
+        .map(({ name, speedup }) => `${name}=${speedup.toFixed(2)}x`)
+        .join(', ');
+      throw new Error(`Performance gate failed: ${details}`);
+    }
   }
 }
 

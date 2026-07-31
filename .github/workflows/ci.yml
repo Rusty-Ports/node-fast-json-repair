@@ -90,4 +90,4 @@ jobs:
         run: npm run build
 
       - name: Run benchmarks
-        run: npm run bench
+        run: npm run bench -- --require-all-faster
