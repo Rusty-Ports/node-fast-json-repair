@@ -1,27 +1,57 @@
 # fast-json-repair
 
-[![CI](https://github.com/rusty-ports/node-fast-json-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/rusty-ports/node-fast-json-repair/actions/workflows/ci.yml)
-[![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D%2022-brightgreen.svg)](https://nodejs.org/)
+[![CI](https://github.com/Rusty-Ports/node-fast-json-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/Rusty-Ports/node-fast-json-repair/actions/workflows/ci.yml)
+[![Node.js 22+](https://img.shields.io/badge/node-22%2B-brightgreen.svg)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A high-performance JSON repair library for Node.js, powered by Rust. This is a port of [fast_json_repair (Python)](https://github.com/rusty-ports/fast_json_repair) with the same functionality and performance benefits.
+A native JSON repair library for Node.js, powered by Rust. It repairs common malformed JSON produced by Large Language Models (LLMs), hand-edited configuration files, and incomplete API responses.
 
 ## 🙏 Attribution
 
-This library is a **Rust port** of the excellent [json_repair](https://github.com/mangiucugna/json_repair) library created by [Stefano Baccianella](https://github.com/mangiucugna). The original Python implementation is a brilliant solution for fixing malformed JSON from Large Language Models (LLMs), and this Node.js port aims to bring the same functionality with improved performance.
+This library is a **Rust port inspired by** the excellent [json_repair](https://github.com/mangiucugna/json_repair) library created by [Stefano Baccianella](https://github.com/mangiucugna). The original Python implementation established the repair approach used for malformed JSON from LLMs and other imperfect sources.
 
-**All credit for the original concept, logic, and implementation goes to Stefano Baccianella.** This Rust port maintains API compatibility with the original library while leveraging Rust's performance benefits.
+**All credit for the original concept and repair design goes to Stefano Baccianella.** This Node.js port exposes a small JavaScript API backed by a native Rust parser.
 
-If you find this library useful, please also consider starring the [original json_repair repository](https://github.com/mangiucugna/json_repair).
+If you find this project useful, please also consider starring the [original json_repair repository](https://github.com/mangiucugna/json_repair).
 
 ## Features
 
-- 📦 **npm package prepared**: the first public release is pending
-- 🚀 **Rust Performance**: Core repair logic implemented in Rust for maximum speed
-- 🔧 **Automatic Repair**: Fixes common JSON errors automatically
-- 🟢 **Node.js Compatible**: Works with maintained Node.js releases (22+)
-- 🔄 **Drop-in Replacement**: Compatible API with similar JSON repair libraries
-- ⚡ **Native Performance**: Compiled native bindings for all platforms
+- 🚀 **Native Rust core**: Repair and formatting logic runs in a compiled native module
+- 🔧 **Automatic repair**: Fixes common quoting, delimiter, literal, and truncation errors
+- 🟢 **Modern Node.js**: Supports Node.js 22 and later
+- 📦 **Prebuilt releases**: Release automation builds native packages for macOS, Linux, and Windows
+- 🌐 **Configurable Unicode**: Preserve Unicode or emit ASCII-only JSON
+- 🧩 **Two return modes**: Return a repaired JSON string or a parsed JavaScript value
+
+## Compatibility with jsonrepair
+
+This project covers a focused subset of the [jsonrepair](https://github.com/josdejong/jsonrepair) API and behavior. It is **not a drop-in replacement** for that package.
+
+**✅ Included:**
+
+- `repairJSON()` for repairing malformed input into a JSON string
+- `parseJSON()` for repairing and returning a JavaScript value
+- Single-quoted strings and unquoted identifier keys
+- Python literals: `True`, `False`, and `None`
+- Missing, extra, and trailing commas
+- Missing closing brackets and braces
+- Common escape-sequence and Unicode formatting
+- Optional indentation and ASCII-only output
+
+**❌ Not included:**
+
+- Streaming transforms
+- Command-line interface
+- Browser or edge-runtime builds
+- ESM and UMD bundles
+- Advanced repairs such as comments, JSONP, MongoDB data types, and fenced Markdown extraction
+
+**Key differences:**
+
+- The parser is delivered as a platform-specific N-API native module
+- The public API uses `repairJSON()` and `parseJSON()`
+- `ensureAscii` defaults to `true`
+- Native-call overhead makes performance workload-dependent; see [Performance](#performance)
 
 ## Installation
 
@@ -29,15 +59,13 @@ If you find this library useful, please also consider starring the [original jso
 
 ```bash
 npm install fast-json-repair
-# or
-yarn add fast-json-repair
-# or
-pnpm add fast-json-repair
 ```
 
-The package includes pre-built binaries for:
-- **macOS**: x64, ARM64 (Apple Silicon)
-- **Linux**: x64, ARM64 (including musl)
+The release workflow builds packages for:
+
+- **macOS**: x64 and ARM64 (Apple Silicon)
+- **Linux glibc**: x64 and ARM64
+- **Linux musl**: x64 and ARM64
 - **Windows**: x64
 
 ### Build from Source
@@ -46,41 +74,39 @@ The package includes pre-built binaries for:
 <summary>Click to expand build instructions</summary>
 
 #### Prerequisites
+
 - Node.js 22 or later
+- npm
 - Rust toolchain (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`)
-- npm, yarn, or pnpm
 
 #### Quick Start
 
 ```bash
 # Clone the repository
-git clone https://github.com/rusty-ports/node-fast-json-repair.git
+git clone https://github.com/Rusty-Ports/node-fast-json-repair.git
 cd node-fast-json-repair
 
-# Run the automated setup script
+# Install dependencies, build the native module, and run the tests
 ./setup.sh
 ```
 
 The setup script will:
-- ✅ Install Rust if needed
+
+- ✅ Verify Node.js 22+
+- ✅ Install Rust when it is missing
 - ✅ Install npm dependencies
-- ✅ Build the Rust extension
-- ✅ Run tests to verify installation
+- ✅ Build the native extension
+- ✅ Run the test suite
 
 #### Manual Build Steps
 
 ```bash
 # Clone the repository
-git clone https://github.com/rusty-ports/node-fast-json-repair.git
+git clone https://github.com/Rusty-Ports/node-fast-json-repair.git
 cd node-fast-json-repair
 
-# Install dependencies
 npm install
-
-# Build the native module
 npm run build
-
-# Run tests
 npm test
 ```
 
@@ -92,231 +118,185 @@ npm test
 const { repairJSON, parseJSON } = require('fast-json-repair');
 
 // Fix broken JSON
-const broken = "{'name': 'John', 'age': 30}";  // Single quotes
+const broken = "{'name': 'John', active: True}";
 const fixed = repairJSON(broken);
-console.log(fixed);  // {"name":"John","age":30}
+console.log(fixed); // {"name":"John","active":true}
 
-// Parse directly to JavaScript object
+// Parse directly to a JavaScript value
 const data = parseJSON("{'key': 'value'}");
-console.log(data);  // { key: 'value' }
+console.log(data); // { key: 'value' }
 
-// Handle Unicode properly
+// Preserve Unicode in the repaired string
 const text = "{'message': '你好世界'}";
-const result = repairJSON(text, { ensureAscii: false });
-console.log(result);  // {"message":"你好世界"}
+const unicode = repairJSON(text, { ensureAscii: false });
+console.log(unicode); // {"message":"你好世界"}
 
 // Format with indentation
-const formatted = repairJSON("{'a': 1}", { indent: 2 });
+const formatted = repairJSON("{'enabled': True}", { indent: 2 });
+console.log(formatted);
 ```
 
 ## What It Repairs
 
-Automatically fixes common JSON formatting issues:
+The parser repairs these common malformed-JSON patterns:
 
-| Issue | Fix |
-|-------|-----|
-| Single quotes | → Double quotes |
-| Unquoted keys | → Quoted keys |
-| Python literals (True/False/None) | → JSON (true/false/null) |
+| Issue | Repair |
+|---|---|
+| Single quotes | Converted to double quotes |
+| Unquoted identifier keys | Wrapped in double quotes |
+| Python literals (`True`/`False`/`None`) | Converted to `true`/`false`/`null` |
 | Trailing commas | Removed |
 | Missing commas | Added |
 | Extra commas | Removed |
-| Unclosed brackets/braces | Auto-closed |
-| Invalid escape sequences | Fixed |
-| Unicode characters | Preserved or escaped (configurable) |
+| Unclosed brackets or braces | Closed automatically |
+| Common invalid escape sequences | Normalized |
+| Unicode characters | Preserved or escaped, depending on `ensureAscii` |
 
 ## API Reference
 
 ### `repairJSON(jsonString, options)`
 
-Repairs invalid JSON and returns valid JSON string.
+Repairs malformed JSON and returns a valid JSON string by default.
 
 **Parameters:**
-- `jsonString` (string): The potentially invalid JSON string to repair
-- `options` (object):
-  - `returnObjects` (boolean): If true, return parsed JavaScript object instead of JSON string
-  - `skipJsonLoads` (boolean): If true, skip initial validation for better performance
-  - `ensureAscii` (boolean): If true, escape non-ASCII characters in output
-  - `indent` (number): Number of spaces for indentation (null for compact output)
 
-**Returns:** 
-- string or object: Repaired JSON string or parsed JavaScript object
+- `jsonString` (`string`): Input to repair
+- `options` (`object`, optional):
+  - `returnObjects` (`boolean`, default `false`): Return a parsed JavaScript value
+  - `skipJsonLoads` (`boolean`, default `false`): Skip the initial `JSON.parse` fast-path attempt
+  - `ensureAscii` (`boolean`, default `true`): Escape non-ASCII output
+  - `indent` (`number | null`, default `null`): Spaces per indentation level, or compact output when `null`
 
-**Examples:**
+**Returns:**
+
+- `string` by default
+- A JavaScript value when `returnObjects` is `true`
 
 ```javascript
-// Basic repair
 repairJSON("{'key': 'value'}");
-// Returns: '{"key":"value"}'
+// '{"key":"value"}'
 
-// Get parsed object
 repairJSON("{'key': 'value'}", { returnObjects: true });
-// Returns: { key: 'value' }
+// { key: 'value' }
 
-// With Unicode preservation
-repairJSON('{"msg": "你好"}', { ensureAscii: false });
-// Returns: '{"msg":"你好"}'
+repairJSON("{'message': '你好'}", { ensureAscii: false });
+// '{"message":"你好"}'
 
-// With indentation
-repairJSON("{'a': 1, 'b': 2}", { indent: 2 });
-// Returns:
+repairJSON("{'enabled': True}", { indent: 2 });
 // {
-//   "a": 1,
-//   "b": 2
+//   "enabled": true
 // }
 ```
 
 ### `parseJSON(jsonString, options)`
 
-Repairs and parses invalid JSON string to JavaScript object.
+Repairs malformed JSON and returns the parsed JavaScript value. This is equivalent to calling `repairJSON()` with `returnObjects: true`.
 
 **Parameters:**
-- `jsonString` (string): The potentially invalid JSON string to repair and parse
-- `options` (object): Additional options passed to repairJSON (except `returnObjects` which is always true)
+
+- `jsonString` (`string`): Input to repair and parse
+- `options` (`object`, optional): Additional `repairJSON()` options
 
 **Returns:**
-- object: The parsed JavaScript object
 
-**Example:**
+- The repaired JavaScript value, or `null` if the repaired output cannot be parsed
 
 ```javascript
-const obj = parseJSON("{'name': 'Alice', 'active': True}");
-console.log(obj);  // { name: 'Alice', active: true }
+const user = parseJSON("{'name': 'Alice', active: True}");
+console.log(user);
+// { name: 'Alice', active: true }
 ```
 
 ## Performance
 
-This Rust-based implementation provides significant performance improvements over pure JavaScript alternatives.
+The native implementation has a workload-dependent performance profile. It performs best on larger malformed inputs and long strings; small documents can be faster in pure JavaScript because a native call has fixed overhead.
 
-### Benchmark Results vs Pure JavaScript
+### Fast Path Optimization
 
-Comprehensive comparison of fast-json-repair (Rust) vs [jsonrepair](https://github.com/josdejong/jsonrepair) (JavaScript) across 20 test cases:
+The wrapper chooses between two paths:
 
-| Test Case | Rust (ms) | JavaScript (ms) | Speedup |
-|-----------|-----------|-----------------|---------|
-| **Invalid JSON (needs repair)** | | | |
-| Simple quotes | 0.005 | 0.012 | 🚀 2.45x |
-| Medium nested | 0.014 | 0.042 | 🚀 2.96x |
-| Large array (1000) | 0.143 | 0.388 | 🚀 2.71x |
-| Deep nesting (50) | 0.038 | 0.069 | 🚀 1.80x |
-| Large object (500) | 0.263 | 0.543 | 🚀 2.07x |
-| Complex mixed | 0.019 | 0.034 | 🚀 1.77x |
-| Unicode + special | 0.010 | 0.018 | 🚀 1.81x |
-| **Long strings (10K)** | **0.045** | **0.741** | **🚀 16.52x** |
-| Missing commas | 0.010 | 0.013 | 🚀 1.27x |
-| **Valid JSON (fast path)** | | | |
-| Small ASCII | 0.005 | 0.005 | ≈ Same |
-| Small Unicode | 0.005 | 0.007 | 🚀 1.44x |
-| Nested structure | 0.012 | 0.010 | 🐌 1.16x |
-| Large array (1000) | 2.139 | 1.538 | 🐌 1.39x |
-| Deep nesting (50) | 0.048 | 0.019 | 🐌 2.53x |
-| Large object (500) | 1.396 | 0.908 | 🐌 1.54x |
-| Very large (5000) | 0.412 | 0.714 | 🚀 1.74x |
+**JavaScript fast path:**
 
-**Overall: 1.11x faster** (11% improvement)
+- Input is already valid JSON
+- `skipJsonLoads` is `false`
+- `ensureAscii` is `false`
 
-**Key Insights:**
-- 🚀 = Rust implementation is faster
-- 🐌 = JavaScript is faster (V8's optimized JSON.parse for valid JSON)
-- **Invalid JSON repair**: 3.40x faster on average
-- **Long strings**: Up to 16.5x faster
-- **Valid JSON**: JavaScript is 1.24x faster (expected - V8 is highly optimized)
+**Rust repair path:**
 
-### Performance Advantages
+- Input needs repair
+- `skipJsonLoads` is `true`
+- ASCII-only output is requested
 
-**Where Rust Wins (3-17x faster):**
-- ✅ **Repairing broken JSON** (the library's purpose)
-- ✅ **Long string values** (16.5x faster)
-- ✅ **Complex nested structures** with errors
-- ✅ **LLM outputs** with multiple issues
-- ✅ **Large malformed documents**
+When `returnObjects` is enabled on the Rust path, the repaired string is parsed once more in JavaScript before being returned.
 
-**Where JavaScript Wins (1.2-2.5x faster):**
-- ✅ **Already-valid JSON** (V8's native JSON.parse)
-- ✅ **Simple documents** with no errors
-- ✅ **Small payloads** (< 1KB)
+### Benchmark Results
 
-### When to Use
+Version 0.1.0 was compared with `jsonrepair` 3.13.1 on Node.js 22.22.1 using an Apple M4 Max. The suite contains 18 deterministic workloads, with 10 timed runs and 3 warmups per case. Correctness validation occurs outside the timed region, and both libraries emit non-ASCII output for a closer comparison.
 
-**Use This (Rust) For:**
-- ✅ Processing LLM outputs (ChatGPT, Claude, Gemini, etc.)
-- ✅ High-volume production APIs handling potentially broken JSON
-- ✅ Large or complex JSON documents that need repair
-- ✅ Consistent low-latency requirements
-- ✅ String-heavy data (logs, text content, etc.)
+| Workload | fast-json-repair | jsonrepair | Relative speed |
+|---|---:|---:|---:|
+| Simple malformed object | 0.004 ms | 0.001 ms | 0.32x |
+| Malformed array, 1000 numbers | 0.094 ms | 0.134 ms | 1.43x |
+| Malformed object, 500 keys | 0.154 ms | 0.167 ms | 1.09x |
+| Malformed array, 1000 objects | 1.358 ms | 1.633 ms | 1.20x |
+| Malformed 10K string | 0.042 ms | 0.090 ms | 2.13x |
+| Valid array, 1000 objects | 1.331 ms | 0.926 ms | 0.70x |
+| Valid array, 5000 numbers | 0.357 ms | 0.472 ms | 1.32x |
 
-**Use Pure JavaScript For:**
-- Edge functions with bundle size constraints
-- Frontend applications where native size matters
-- Occasional simple repairs in development
-- Mostly processing valid JSON (fast path advantage)
+### Performance Characteristics
 
-Run `npm run bench` to test performance on your system.
+- **Malformed geometric mean:** 0.76x (`jsonrepair` was 1.32x faster)
+- **Valid geometric mean:** 0.69x (`jsonrepair` was 1.45x faster)
+- **All cases:** 0.73x (`jsonrepair` was 1.37x faster)
+- **Best measured workload:** 2.13x faster on a malformed 10K string
+- **Large malformed structures:** 1.09-1.43x faster in the representative cases above
+- **20K malformed objects:** 19.636 ms to a string and 22.405 ms to a JavaScript object
+- **100K string payload:** 0.353 ms at depth 1 and 4.881 ms at depth 900
 
-## Common Use Cases
+These results are a baseline, not a universal ranking. Native-call overhead, document shape, repair type, CPU, and Node.js version all affect the result.
 
-### LLM/AI Output
+Run the deterministic suite on your system:
 
-```javascript
-// LLM might return malformed JSON
-const llmOutput = `{
-  name: 'Alice',
-  thoughts: 'I think this is correct',
-  action: {
-    type: 'respond',
-    message: "Hello there!",
-    confidence: 0.95,
-  }
-}`;
+```bash
+npm run bench
 
-const parsed = parseJSON(llmOutput);
-console.log(parsed.action.message);  // "Hello there!"
+# Customize the run count, warmups, or random seed
+npm run bench -- --runs 20 --warmups 5 --seed 42
 ```
 
-### API Response Recovery
+## Deployment
 
-```javascript
-// Corrupted API response
-const brokenResponse = `{
-  'status': 'success',
-  'data': [
-    {id: 1, name: 'Item 1',},
-    {id: 2, name: 'Item 2',}
-  ],
-  timestamp: 1234567890
-}`;
+The root package loads the correct platform package at runtime. Release automation builds and verifies seven targets before publishing:
 
-const fixed = parseJSON(brokenResponse);
-console.log(fixed.data.length);  // 2
-```
+| Platform | Architectures |
+|---|---|
+| macOS | x64, ARM64 |
+| Linux glibc | x64, ARM64 |
+| Linux musl | x64, ARM64 |
+| Windows | x64 |
 
-### Configuration Files
-
-```javascript
-const fs = require('fs');
-const { parseJSON } = require('fast-json-repair');
-
-// Read potentially malformed config file
-const configContent = fs.readFileSync('config.json', 'utf8');
-const config = parseJSON(configContent);
-```
+For AWS workloads, the Linux x64 packages cover standard EC2 and Lambda environments, while Linux ARM64 packages cover Graviton. Choose the glibc or musl build that matches the base image.
 
 ## Development
 
 ### Quick Reference
 
-| Task | Command | Description |
-|------|---------|-------------|
-| **Setup** | `./setup.sh` | Automated setup |
-| **Build (release)** | `npm run build` | Build native module (release) |
-| **Build (debug)** | `npm run build:debug` | Build native module (debug) |
-| **Run tests** | `npm test` | Run test suite (Vitest) |
-| **Run benchmarks** | `npm run bench` | Run performance benchmarks |
+| Task | Command |
+|---|---|
+| **Setup** | `./setup.sh` |
+| **Build (debug)** | `npm run build:debug` |
+| **Build (release)** | `npm run build` |
+| **Run tests** | `npm test` |
+| **Run benchmarks** | `npm run bench` |
+| **Format check** | `cargo fmt -- --check` |
+| **Lint Rust** | `cargo clippy --all-targets --all-features -- -D warnings` |
+| **Verify release artifacts** | `npm run verify:artifacts` |
+| **Inspect package contents** | `npm pack --dry-run --ignore-scripts` |
 
 ### Quick Setup
 
 ```bash
-# Automated setup (recommended)
+# Automated setup
 ./setup.sh
 
 # Or manually
@@ -325,76 +305,71 @@ npm run build
 npm test
 ```
 
+### Common Commands
+
+```bash
+# Run one deterministic benchmark pass quickly
+npm run bench -- --runs 3 --warmups 1 --skip-diagnostics
+
+# Build a specific native target
+npm run build -- --target aarch64-apple-darwin
+
+# Run the Rust quality checks used by CI
+cargo fmt -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+```
+
 ### Project Structure
 
-```
-fast-json-repair/
+```text
+node-fast-json-repair/
 ├── src/
-│   └── lib.rs              # Rust implementation (core repair logic)
+│   └── lib.rs                  # Rust lexer, parser, and formatter
 ├── __test__/
-│   └── test_all.test.mjs   # Test suite (Vitest)
+│   └── test_all.test.mjs       # Vitest test suite
 ├── benchmarks/
-│   └── benchmark.mjs       # Performance benchmarks
-├── wrapper.js              # JavaScript API wrapper
-├── index.js                # Auto-generated napi-rs loader
-├── index.d.ts              # TypeScript type definitions
-├── package.json            # Package configuration
-└── Cargo.toml              # Rust package configuration
+│   └── benchmark.mjs           # Deterministic performance comparison
+├── npm/                        # Platform-specific npm packages
+├── scripts/
+│   └── verify-artifacts.mjs    # Release artifact verification
+├── wrapper.js                  # Public CommonJS API
+├── index.js                    # Generated napi-rs platform loader
+├── index.d.ts                  # Generated native declarations
+├── package.json                # npm package configuration
+└── Cargo.toml                  # Rust crate configuration
 ```
 
 ### Typical Workflow
 
-1. **Make Changes** - Edit Rust (`src/`) or JavaScript (`wrapper.js`) code
-2. **Rebuild** - `npm run build`
-3. **Test** - `npm test`
-4. **Benchmark** - `npm run bench`
-5. **Release** - push a matching `v*` tag after npm publishing is enabled
-
-## TypeScript Support
-
-Full TypeScript support with type definitions included:
-
-```typescript
-import { repairJSON, parseJSON, RepairOptions } from 'fast-json-repair';
-
-interface User {
-  name: string;
-  age: number;
-  active: boolean;
-}
-
-const brokenJSON = "{'name': 'John', 'age': 30, active: True}";
-
-// Type-safe repair
-const user = parseJSON<User>(brokenJSON);
-console.log(user.name);  // TypeScript knows this is a string
-
-// With options
-const formatted = repairJSON(brokenJSON, { 
-  indent: 2, 
-  ensureAscii: false 
-});
-```
+1. **Make changes** — Edit Rust in `src/` or the JavaScript wrapper
+2. **Rebuild** — Run `npm run build`
+3. **Test** — Run `npm test`
+4. **Benchmark** — Run `npm run bench`
+5. **Verify** — Run Rust formatting, Clippy, and package checks
+6. **Release** — Push a tag matching the version in `package.json`
 
 ## License
 
-MIT License (same as original json_repair)
+MIT License, matching the original `json_repair` project.
 
 ## Credits & Acknowledgments
 
 ### Original Author
-- **[Stefano Baccianella](https://github.com/mangiucugna)** - Creator of the original [json_repair](https://github.com/mangiucugna/json_repair) library
+
+- **[Stefano Baccianella](https://github.com/mangiucugna)** — Creator of the original [json_repair](https://github.com/mangiucugna/json_repair) library
   - Original concept and algorithm design
-  - Python implementation that this library is based on
-  - Comprehensive test cases and edge case handling
+  - Python implementation
+  - Comprehensive repair behavior and edge cases
 
 ### This Node.js Port
-- Performance optimization through Rust implementation
-- Maintains full API compatibility with the original
-- Uses [napi-rs](https://napi.rs/) for Node.js bindings
-- Native module with pre-built binaries for all platforms
+
+- Native repair implementation in Rust
+- Node.js bindings built with [napi-rs](https://napi.rs/)
+- Cross-platform native package automation
+- JavaScript wrapper providing string and object return modes
 
 ### Special Thanks
-A huge thank you to Stefano Baccianella for creating json_repair and making it open source. This library wouldn't exist without the original brilliant implementation that has helped countless developers handle malformed JSON from LLMs.
 
-If you appreciate this performance-focused port, please also show support for the [original json_repair project](https://github.com/mangiucugna/json_repair) that made it all possible.
+A huge thank you to Stefano Baccianella for creating `json_repair` and making it open source. This project would not exist without the original implementation and the community around it.
+
+If you appreciate this port, please also support the [original json_repair project](https://github.com/mangiucugna/json_repair).
