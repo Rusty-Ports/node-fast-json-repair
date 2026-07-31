@@ -17,7 +17,7 @@ enum Token {
     True,
     False,
     Null,
-    EOF,
+    Eof,
 }
 
 struct Lexer {
@@ -30,20 +30,20 @@ impl Lexer {
     fn new(input: &str) -> Self {
         let chars: Vec<char> = input.chars().collect();
         let current_char = chars.first().copied();
-        
+
         Lexer {
             input: chars,
             position: 0,
             current_char,
         }
     }
-    
+
     #[inline]
     fn advance(&mut self) {
         self.position += 1;
         self.current_char = self.input.get(self.position).copied();
     }
-    
+
     fn skip_whitespace(&mut self) {
         while let Some(ch) = self.current_char {
             if ch.is_whitespace() {
@@ -53,11 +53,11 @@ impl Lexer {
             }
         }
     }
-    
+
     fn read_string(&mut self, quote_char: char) -> String {
         let mut result = String::with_capacity(64);
         self.advance(); // Skip opening quote
-        
+
         while let Some(ch) = self.current_char {
             if ch == quote_char {
                 self.advance(); // Skip closing quote
@@ -125,13 +125,13 @@ impl Lexer {
                 self.advance();
             }
         }
-        
+
         result
     }
-    
+
     fn read_unquoted_string(&mut self) -> String {
         let mut result = String::with_capacity(32);
-        
+
         while let Some(ch) = self.current_char {
             if ch.is_alphanumeric() || ch == '_' || ch == '-' || ch == '.' || ch == '$' {
                 result.push(ch);
@@ -143,19 +143,19 @@ impl Lexer {
                 self.advance();
             }
         }
-        
+
         result
     }
-    
+
     fn read_number(&mut self) -> String {
         let mut result = String::with_capacity(16);
-        
+
         // Handle negative numbers
         if self.current_char == Some('-') {
             result.push('-');
             self.advance();
         }
-        
+
         // Read integer part
         while let Some(ch) = self.current_char {
             if ch.is_ascii_digit() {
@@ -165,12 +165,12 @@ impl Lexer {
                 break;
             }
         }
-        
+
         // Handle decimal point
         if self.current_char == Some('.') {
             result.push('.');
             self.advance();
-            
+
             // Read fractional part
             while let Some(ch) = self.current_char {
                 if ch.is_ascii_digit() {
@@ -181,20 +181,20 @@ impl Lexer {
                 }
             }
         }
-        
+
         // Handle scientific notation
         if let Some(ch) = self.current_char {
             if ch == 'e' || ch == 'E' {
                 result.push(ch);
                 self.advance();
-                
+
                 if let Some(sign) = self.current_char {
                     if sign == '+' || sign == '-' {
                         result.push(sign);
                         self.advance();
                     }
                 }
-                
+
                 while let Some(ch) = self.current_char {
                     if ch.is_ascii_digit() {
                         result.push(ch);
@@ -205,15 +205,15 @@ impl Lexer {
                 }
             }
         }
-        
+
         result
     }
-    
+
     fn next_token(&mut self) -> Token {
         self.skip_whitespace();
-        
+
         match self.current_char {
-            None => Token::EOF,
+            None => Token::Eof,
             Some('{') => {
                 self.advance();
                 Token::LeftBrace
@@ -244,17 +244,24 @@ impl Lexer {
             Some(_) => {
                 // Try to read as unquoted string/keyword
                 let word = self.read_unquoted_string();
-                
+
                 match word.as_str() {
                     "true" => Token::True,
                     "false" => Token::False,
                     "null" => Token::Null,
-                    "True" => Token::True,  // Python boolean
+                    "True" => Token::True,   // Python boolean
                     "False" => Token::False, // Python boolean
                     "None" => Token::Null,   // Python None
                     _ => {
                         // Check if it looks like a number
-                        if word.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-' || c == 'e' || c == 'E' || c == '+') {
+                        if word.chars().all(|c| {
+                            c.is_ascii_digit()
+                                || c == '.'
+                                || c == '-'
+                                || c == 'e'
+                                || c == 'E'
+                                || c == '+'
+                        }) {
                             if word.parse::<f64>().is_ok() {
                                 Token::Number(word)
                             } else {
@@ -281,18 +288,18 @@ impl Parser {
     fn new(input: &str) -> Self {
         let mut lexer = Lexer::new(input);
         let mut tokens = VecDeque::new();
-        
+
         loop {
             let token = lexer.next_token();
-            if token == Token::EOF {
+            if token == Token::Eof {
                 tokens.push_back(token);
                 break;
             }
             tokens.push_back(token);
         }
-        
-        let current_token = tokens.pop_front().unwrap_or(Token::EOF);
-        
+
+        let current_token = tokens.pop_front().unwrap_or(Token::Eof);
+
         Parser {
             tokens,
             current_token,
@@ -300,16 +307,16 @@ impl Parser {
             max_depth: 1000,
         }
     }
-    
+
     #[inline]
     fn advance(&mut self) {
-        self.current_token = self.tokens.pop_front().unwrap_or(Token::EOF);
+        self.current_token = self.tokens.pop_front().unwrap_or(Token::Eof);
     }
-    
+
     fn parse(&mut self) -> std::result::Result<serde_json::Value, String> {
         self.parse_value()
     }
-    
+
     fn parse_value(&mut self) -> std::result::Result<serde_json::Value, String> {
         match &self.current_token {
             Token::LeftBrace => self.parse_object(),
@@ -320,7 +327,8 @@ impl Parser {
                 Ok(val)
             }
             Token::Number(n) => {
-                let val = n.parse::<f64>()
+                let val = n
+                    .parse::<f64>()
                     .ok()
                     .and_then(serde_json::Number::from_f64)
                     .map(serde_json::Value::Number)
@@ -340,7 +348,7 @@ impl Parser {
                 self.advance();
                 Ok(serde_json::Value::Null)
             }
-            Token::EOF => Ok(serde_json::Value::Null),
+            Token::Eof => Ok(serde_json::Value::Null),
             _ => {
                 // Unexpected token, try to recover
                 self.advance();
@@ -348,22 +356,22 @@ impl Parser {
             }
         }
     }
-    
+
     fn parse_object(&mut self) -> std::result::Result<serde_json::Value, String> {
         self.depth += 1;
         if self.depth > self.max_depth {
             return Err("Maximum nesting depth exceeded".to_string());
         }
-        
+
         let mut object = serde_json::Map::new();
         self.advance(); // consume '{'
-        
+
         // Skip any leading commas
         while self.current_token == Token::Comma {
             self.advance();
         }
-        
-        while self.current_token != Token::RightBrace && self.current_token != Token::EOF {
+
+        while self.current_token != Token::RightBrace && self.current_token != Token::Eof {
             // Parse key
             let key = match &self.current_token {
                 Token::String(s) => {
@@ -383,18 +391,18 @@ impl Parser {
                     k
                 }
             };
-            
+
             // Expect colon
             if self.current_token == Token::Colon {
                 self.advance();
-            } else if self.current_token != Token::EOF && self.current_token != Token::RightBrace {
+            } else if self.current_token != Token::Eof && self.current_token != Token::RightBrace {
                 // Missing colon, but continue anyway
             }
-            
+
             // Parse value
             let value = self.parse_value()?;
             object.insert(key, value);
-            
+
             // Handle comma
             if self.current_token == Token::Comma {
                 self.advance();
@@ -402,43 +410,43 @@ impl Parser {
                 while self.current_token == Token::Comma {
                     self.advance();
                 }
-            } else if self.current_token != Token::RightBrace && self.current_token != Token::EOF {
+            } else if self.current_token != Token::RightBrace && self.current_token != Token::Eof {
                 // Missing comma, but continue if not at end
             }
         }
-        
+
         // Consume closing brace if present
         if self.current_token == Token::RightBrace {
             self.advance();
         }
-        
+
         self.depth -= 1;
         Ok(serde_json::Value::Object(object))
     }
-    
+
     fn parse_array(&mut self) -> std::result::Result<serde_json::Value, String> {
         self.depth += 1;
         if self.depth > self.max_depth {
             return Err("Maximum nesting depth exceeded".to_string());
         }
-        
+
         let mut array = Vec::new();
         self.advance(); // consume '['
-        
+
         // Skip any leading commas
         while self.current_token == Token::Comma {
             self.advance();
         }
-        
-        while self.current_token != Token::RightBracket && self.current_token != Token::EOF {
+
+        while self.current_token != Token::RightBracket && self.current_token != Token::Eof {
             if self.current_token == Token::Comma {
                 self.advance();
                 continue;
             }
-            
+
             let value = self.parse_value()?;
             array.push(value);
-            
+
             // Handle comma
             if self.current_token == Token::Comma {
                 self.advance();
@@ -446,16 +454,17 @@ impl Parser {
                 while self.current_token == Token::Comma {
                     self.advance();
                 }
-            } else if self.current_token != Token::RightBracket && self.current_token != Token::EOF {
+            } else if self.current_token != Token::RightBracket && self.current_token != Token::Eof
+            {
                 // Missing comma, but continue if not at end
             }
         }
-        
+
         // Consume closing bracket if present
         if self.current_token == Token::RightBracket {
             self.advance();
         }
-        
+
         self.depth -= 1;
         Ok(serde_json::Value::Array(array))
     }
@@ -464,7 +473,7 @@ impl Parser {
 #[inline]
 fn escape_string_for_json(s: &str, ensure_ascii: bool) -> String {
     let mut result = String::with_capacity(s.len() + s.len() / 10);
-    
+
     for ch in s.chars() {
         match ch {
             '"' => result.push_str("\\\""),
@@ -487,11 +496,16 @@ fn escape_string_for_json(s: &str, ensure_ascii: bool) -> String {
             c => result.push(c),
         }
     }
-    
+
     result
 }
 
-fn format_json_value(value: &serde_json::Value, ensure_ascii: bool, indent: usize, current_indent: usize) -> String {
+fn format_json_value(
+    value: &serde_json::Value,
+    ensure_ascii: bool,
+    indent: usize,
+    current_indent: usize,
+) -> String {
     match value {
         serde_json::Value::Null => "null".to_string(),
         serde_json::Value::Bool(b) => b.to_string(),
@@ -518,7 +532,8 @@ fn format_json_value(value: &serde_json::Value, ensure_ascii: bool, indent: usiz
                 result.push(']');
                 result
             } else {
-                let items: Vec<String> = arr.iter()
+                let items: Vec<String> = arr
+                    .iter()
                     .map(|v| format_json_value(v, ensure_ascii, 0, 0))
                     .collect();
                 format!("[{}]", items.join(","))
@@ -531,14 +546,22 @@ fn format_json_value(value: &serde_json::Value, ensure_ascii: bool, indent: usiz
                 let mut result = String::with_capacity(obj.len() * 40);
                 result.push_str("{\n");
                 let inner_indent = current_indent + indent;
-                
+
                 let items: Vec<_> = obj.iter().collect();
-                
+
                 for (i, (key, value)) in items.iter().enumerate() {
                     result.push_str(&" ".repeat(inner_indent));
-                    result.push_str(&format!("\"{}\"", escape_string_for_json(key, ensure_ascii)));
+                    result.push_str(&format!(
+                        "\"{}\"",
+                        escape_string_for_json(key, ensure_ascii)
+                    ));
                     result.push_str(": ");
-                    result.push_str(&format_json_value(value, ensure_ascii, indent, inner_indent));
+                    result.push_str(&format_json_value(
+                        value,
+                        ensure_ascii,
+                        indent,
+                        inner_indent,
+                    ));
                     if i < items.len() - 1 {
                         result.push(',');
                     }
@@ -548,10 +571,15 @@ fn format_json_value(value: &serde_json::Value, ensure_ascii: bool, indent: usiz
                 result.push('}');
                 result
             } else {
-                let pairs: Vec<String> = obj.iter()
-                    .map(|(k, v)| format!("\"{}\":{}", 
-                        escape_string_for_json(k, ensure_ascii),
-                        format_json_value(v, ensure_ascii, 0, 0)))
+                let pairs: Vec<String> = obj
+                    .iter()
+                    .map(|(k, v)| {
+                        format!(
+                            "\"{}\":{}",
+                            escape_string_for_json(k, ensure_ascii),
+                            format_json_value(v, ensure_ascii, 0, 0)
+                        )
+                    })
                     .collect();
                 format!("{{{}}}", pairs.join(","))
             }
@@ -563,7 +591,7 @@ fn format_json_value(value: &serde_json::Value, ensure_ascii: bool, indent: usiz
 pub fn repair_json_rust(json_string: String, ensure_ascii: bool, indent: u32) -> Result<String> {
     // Try to parse and repair the JSON
     let mut parser = Parser::new(&json_string);
-    
+
     match parser.parse() {
         Ok(value) => {
             // Format the repaired JSON
@@ -576,4 +604,3 @@ pub fn repair_json_rust(json_string: String, ensure_ascii: bool, indent: u32) ->
         }
     }
 }
-

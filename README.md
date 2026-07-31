@@ -1,10 +1,10 @@
 # fast-json-repair
 
-[![npm version](https://badge.fury.io/js/fast-json-repair.svg)](https://www.npmjs.com/package/fast-json-repair)
-[![Node.js >= 16](https://img.shields.io/badge/node-%3E%3D%2016-brightgreen.svg)](https://nodejs.org/)
+[![CI](https://github.com/rusty-ports/node-fast-json-repair/actions/workflows/ci.yml/badge.svg)](https://github.com/rusty-ports/node-fast-json-repair/actions/workflows/ci.yml)
+[![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D%2022-brightgreen.svg)](https://nodejs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A high-performance JSON repair library for Node.js, powered by Rust. This is a port of [fast_json_repair (Python)](https://github.com/dvideby0/fast_json_repair) with the same functionality and performance benefits.
+A high-performance JSON repair library for Node.js, powered by Rust. This is a port of [fast_json_repair (Python)](https://github.com/rusty-ports/fast_json_repair) with the same functionality and performance benefits.
 
 ## 🙏 Attribution
 
@@ -16,10 +16,10 @@ If you find this library useful, please also consider starring the [original jso
 
 ## Features
 
-- 📦 **Available on npm**: `npm install fast-json-repair`
+- 📦 **npm package prepared**: the first public release is pending
 - 🚀 **Rust Performance**: Core repair logic implemented in Rust for maximum speed
 - 🔧 **Automatic Repair**: Fixes common JSON errors automatically
-- 🟢 **Node.js Compatible**: Works with Node.js 16+
+- 🟢 **Node.js Compatible**: Works with maintained Node.js releases (22+)
 - 🔄 **Drop-in Replacement**: Compatible API with similar JSON repair libraries
 - ⚡ **Native Performance**: Compiled native bindings for all platforms
 
@@ -46,7 +46,7 @@ The package includes pre-built binaries for:
 <summary>Click to expand build instructions</summary>
 
 #### Prerequisites
-- Node.js 16 or later
+- Node.js 22 or later
 - Rust toolchain (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`)
 - npm, yarn, or pnpm
 
@@ -54,7 +54,7 @@ The package includes pre-built binaries for:
 
 ```bash
 # Clone the repository
-git clone https://github.com/dvideby0/node-fast-json-repair.git
+git clone https://github.com/rusty-ports/node-fast-json-repair.git
 cd node-fast-json-repair
 
 # Run the automated setup script
@@ -71,7 +71,7 @@ The setup script will:
 
 ```bash
 # Clone the repository
-git clone https://github.com/dvideby0/node-fast-json-repair.git
+git clone https://github.com/rusty-ports/node-fast-json-repair.git
 cd node-fast-json-repair
 
 # Install dependencies
@@ -348,7 +348,7 @@ fast-json-repair/
 2. **Rebuild** - `npm run build`
 3. **Test** - `npm test`
 4. **Benchmark** - `npm run bench`
-5. **Release** - `npm publish` when ready
+5. **Release** - push a matching `v*` tag after npm publishing is enabled
 
 ## TypeScript Support
 

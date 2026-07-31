@@ -21,8 +21,7 @@
     "wrapper.js",
     "index.d.ts",
     "README.md",
-    "LICENSE",
-    "*.node"
+    "LICENSE"
   ],
   "scripts": {
     "artifacts": "napi artifacts",
@@ -32,6 +31,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node benchmarks/benchmark.mjs",
+    "verify:artifacts": "node scripts/verify-artifacts.mjs",
     "universal": "napi universal",
     "version": "napi version"
   },
@@ -49,17 +49,17 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/dvideby0/node-fast-json-repair.git"
+    "url": "https://github.com/Rusty-Ports/node-fast-json-repair.git"
   },
   "devDependencies": {
     "@napi-rs/cli": "^2.18.0",
-    "@types/node": "^20.11.0",
+    "@types/node": "^24.0.0",
     "jsonrepair": "^3.13.1",
     "typescript": "^5.3.3",
-    "vitest": "^1.2.0"
+    "vitest": "^4.1.0"
   },
-  "packageManager": "npm@10.2.4",
+  "packageManager": "npm@11.15.0",
   "engines": {
-    "node": ">= 16"
+    "node": ">=22"
   }
 }
