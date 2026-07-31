@@ -26,13 +26,9 @@ coverage/
 *~
 .DS_Store
 
-# NAPI-RS artifacts (for publishing)
-npm/
-
 # Environment
 .env
 .env.local
 
 # OS
 Thumbs.db
-

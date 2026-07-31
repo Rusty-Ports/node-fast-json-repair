@@ -1,0 +1,37 @@
+{
+  "name": "fast-json-repair-linux-arm64-gnu",
+  "version": "0.1.0",
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "main": "fast-json-repair.linux-arm64-gnu.node",
+  "files": [
+    "fast-json-repair.linux-arm64-gnu.node"
+  ],
+  "description": "High-performance JSON repair library for Node.js, powered by Rust",
+  "keywords": [
+    "json",
+    "repair",
+    "parser",
+    "rust",
+    "performance",
+    "llm",
+    "ai",
+    "napi-rs"
+  ],
+  "author": "dvideby0",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Rusty-Ports/node-fast-json-repair.git"
+  },
+  "libc": [
+    "glibc"
+  ]
+}
